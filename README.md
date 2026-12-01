@@ -93,12 +93,35 @@ contexts D, E and F; 360,000 cells over 18,533 genes, 120,000 per context).
 The method is the scaled average response measured in other cell lines,
 trained on four public CRISPRi screens (K562, RPE1, HepG2, Jurkat) over the
 6,197 genes they share with the VCC gene axis. Target genes were never looked
-up, only described by co-expression. Final-phase scores stay hidden until the
-winners are announced, so **no score is recorded here and no placement is
-implied**; the round's own submissions close on 5 November 2026. Full build
+up, only described by co-expression. Full build
 provenance, including a power loss during the first `vcc prep` run and the
 standalone re-run that replaced it, is in
 [`results/vcc_submission/arV1-MeanResponse.json`](results/vcc_submission/arV1-MeanResponse.json).
+
+**Result: 647th of 807 final entries, overall score −0.0626** (team `DarkSun`,
+one submission). Winners were announced on 19 November 2026. The overall scale
+sets 0 at the context's own mean response and 1 at a replicate experiment, so a
+negative score is **below the trivial anchor**: this entry did worse than
+predicting the average response for the context. Scaled components: PDS 0.009,
+MSE 0.000, NMAE 0.077, REACH 0.029, JAC −0.090, FID −0.399. FID is what sank
+the overall.
+
+**The local rehearsal over-estimated this method by about 0.12**, scoring it
++0.06 against the official −0.06. That direction was predicted in
+[`docs/findings.md`](docs/findings.md) before submission: the local 0-anchors
+for direction fidelity and Jaccard sit at 0.017 against official bundles of
+0.505–0.522, and the note there states that scaled scores "will not carry over
+to the official contexts". They did not. The rehearsal is therefore not a
+usable predictor of official standing, and no claim in this README should be
+read as one.
+
+**What the podium did.** The top three scored 0.4399 (BioInsight AI Lab,
+Illumina), 0.3348 (FlowState) and 0.3263 (X-team, Xaira Therapeutics). The
+organisers' [wrap-up](https://arcinstitute.org/news/virtual-cell-challenge-2026-wrap-up)
+reports that all three built on reference transfer across cell lines, the same
+family as this entry, and that the balance "tipped further toward explicit
+statistical transfer" versus 2025. Being in that family was therefore not the
+differentiator; execution was, and this entry was far from it.
 
 **Local rehearsal with the official metrics.** The challenge's own scorer
 (`cell-eval2`, `vcc2026` preset) was run on a challenge-style reference built
