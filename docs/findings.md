@@ -288,3 +288,46 @@ Three things worth recording:
    or its direct children reports a peak of roughly nothing, and a machine's
    system-wide commit charge counts every other process on it — the error that
    produced the retracted 31 GB figure.
+
+## Does effective sample size saturate in depth? (the planner's one claim)
+
+**Command:** `python scripts/03_saturation_check.py` →
+`results/plan/saturation.csv`. It reads the ICC measured in M5 rather than
+assuming one, and exits non-zero if any check below fails.
+
+`baseline-first plan` rests on a single property of the Kish (1965) design
+effect: with `n_eff = K·m / (1 + (m−1)·ICC)` for `K` perturbations at `m` cells
+each, `n_eff → K/ICC` as `m` grows. Sequencing deeper approaches a ceiling set
+entirely by how many perturbations there are. Checked numerically at Norman
+2019's own measured median ICC of 0.0149 across 237 conditions:
+
+| cells per perturbation | cells in total | n_eff | % of the K/ICC ceiling | n_eff bought by 1,000 more cells |
+|---|---|---|---|---|
+| 1 | 237 | 237 | 1.5% | 230,100 |
+| 10 | 2,370 | 2,090 | 13.1% | 179,200 |
+| 100 | 23,700 | 9,584 | 60.2% | 37,950 |
+| **385 (Norman as run)** | **91,205** | **13,592** | **85.3%** | **5,240** |
+| 1,000 | 237,000 | 14,940 | 93.8% | 927 |
+| 10,000 | 2,370,000 | 15,830 | 99.3% | 10.4 |
+| 1,000,000 | 237,000,000 | 15,930 | 99.99% | 0.001 |
+
+The ceiling is `237 / 0.0149 = 15,931`. Norman was already at **85.3%** of it.
+
+Three consequences, all checked by the script:
+
+1. **Depth is nearly spent.** Doubling Norman's depth — another 91,205 cells —
+   would raise n_eff by **7.9%**. Multiplying it by 100, to 9.1 million cells,
+   raises it by **17.0%** and no further, because 17% is all the distance left.
+2. **Breadth is not.** Solving `n_eff(K, m+d) = n_eff(K+1, m)` exactly, one
+   more perturbation at Norman's depth is worth 11 extra cells in each of the
+   237 existing conditions — **7.0x its own cells** spent on depth instead.
+3. **The ceiling is not a target.** `K/ICC` bounds what depth can buy under
+   this model. It says nothing about whether that is enough data for any
+   particular model, and the model excludes batch, guide efficiency and cell
+   cycle, so a realised n_eff will be lower than a planned one.
+
+This is a statement about the Kish estimator at a measured ICC, not a claim
+about experiment design in general. ICC is a per-gene quantity with a wide
+spread (Norman's IQR is 0.004 to 0.045, which moves the ceiling between 5,311
+and 55,011), which is why `plan` refuses to run without one and reports every
+allocation at three percentiles.
