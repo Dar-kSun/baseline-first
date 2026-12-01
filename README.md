@@ -1,13 +1,24 @@
 # baseline-first
 
-> Run the dumb baseline before you train the big model.
+> **The first thing you run on a perturbation dataset, before any analysis.**
 
-Before you fine-tune a single-cell foundation model, `baseline-first` tells you
-what a ten-line baseline scores on your data, and how much information your
-data actually contains. On Norman 2019, **91,205 cells hold 237 distinct
-perturbations: the cell count overstates the examples a perturbation model
-learns from by 385x**, and a ridge regression already closes two thirds of
-the gap between a trivial mean and a repeat of the experiment.
+`baseline-first report data.h5ad` writes a single self-contained HTML page:
+how much is really in the file, whether a supplied split can be trusted, what
+trivial baselines already score under perturbation-held-out splits, the bar a
+bigger model would have to clear — and, in a section written to be forwarded
+on its own, what the dataset cannot support. On Norman 2019, **91,205 cells
+hold 237 distinct perturbations: the cell count overstates the examples a
+perturbation model learns from by 385x**, and a ridge regression already
+closes two thirds of the gap between a trivial mean and a repeat of the
+experiment.
+
+**This repo does not claim to have found that simple baselines compete with
+deep learning. That is now the consensus of the field**, established by the
+work cited at the bottom of this page, and by community benchmarking
+platforms such as [Open Problems](https://openproblems.bio/) (14 single-cell
+tasks as of 1 December 2026). What those efforts evaluate is *methods*, on
+*their* curated data. None of them tells you whether *your* dataset can
+support any method, which is the question this tool answers.
 
 **Status: v0.1, active development.** Every number below comes from a command
 in this repo; the command is given next to it.
@@ -20,13 +31,22 @@ in this repo; the command is given next to it.
 git clone https://github.com/Dar-kSun/baseline-first && cd baseline-first
 python -m venv .venv && .venv/Scripts/activate   # .venv/bin/activate on macOS/Linux
 pip install -e ".[dev]"
-baseline-first card --dataset fixture      # 440-cell bundled fixture, seconds, offline
+baseline-first report --dataset fixture    # 440-cell bundled fixture, seconds, offline
+baseline-first report data.h5ad            # your own file, any .h5ad with a perturbation column
 baseline-first card --dataset norman2019   # downloads ~170 MB (CC0), a few minutes
 ```
 
-`card` writes `results/<dataset>/verdict.md` and `verdict.png`.
-`baseline-first check-leakage data.h5ad --split-col split --key perturbation`
-exits with an error if any perturbation appears in both train and test.
+- **`report`** writes one HTML file (`results/report/<name>.html` by default)
+  with a pass / caution / stop verdict at the end of every section. It embeds
+  its figure as base64 and fetches nothing, so it survives being emailed.
+- **`plan`** sizes the *next* screen: `baseline-first plan --cells 100000
+  --pilot data.h5ad --min-cells 50` returns the allocation that maximises
+  effective sample size, the `K/ICC` ceiling above it, and what one more
+  perturbation is worth in depth — at the 25th, 50th and 75th ICC percentiles
+  of the pilot. It refuses to run without an ICC rather than assume one.
+- **`card`** writes the shorter `results/<dataset>/verdict.md` and `verdict.png`.
+- **`check-leakage data.h5ad --split-col split --key perturbation`** exits with
+  an error if any perturbation appears in both train and test.
 
 ## What a verdict card says
 
@@ -43,6 +63,62 @@ exits with an error if any perturbation appears in both train and test.
    95% CI, per metric.
 
 Example: [`results/norman2019/verdict.md`](results/norman2019/verdict.md).
+
+## What the qualification report says
+
+`baseline-first report` answers the question someone asks when data lands in
+their inbox: *can this support the model I have been asked to train?* Six
+sections, each ending in **pass**, **caution** or **stop** with the reason
+stated:
+
+1. **How much is really here** — cells, distinct perturbations, cells per
+   perturbation, and the design-effect n_eff, with how much the cell count
+   overstates each.
+2. **What the file already records** — the per-cell QC fields scanpy, Seurat,
+   CellRanger and the common Perturb-seq pipelines leave in `.obs`, summarised
+   as they were written, plus the ones that are **absent, named one by one**.
+   Nothing is recomputed; "this file does not record mitochondrial fraction"
+   is itself a finding. The idea is MultiQC's.
+3. **Can a supplied split be trusted** — every pair of sides checked with the
+   same `assert_no_leakage` the evaluation loop uses. Leakage is a stop.
+4. **What trivial baselines already score** — under splits that hold out whole
+   perturbations, with CIs bootstrapped over perturbations.
+5. **The bar a bigger model must clear** — the upper end of the best
+   baseline's interval, per metric. If that bar sits above the replicate
+   ceiling, the report says the bar is unreachable rather than quoting a
+   percentage of a distance already overshot.
+6. **What this dataset cannot support** — written to be forwarded on its own.
+   Every line follows from a number above, and every line is about the data,
+   never about the people who produced it.
+
+The thresholds behind the verdicts are printed inside the report, so a reader
+who disagrees with them can see exactly what they are disagreeing with.
+
+## Planning the next screen
+
+`baseline-first plan` answers the other half: given a budget, how should it be
+spent? Under the Kish (1965) design effect, `n_eff = K·m / (1 + (m−1)·ICC)`
+for `K` perturbations at `m` cells each, effective sample size is linear in
+perturbations and **saturating in depth**, approaching a ceiling of `K/ICC`.
+Verified numerically at Norman 2019's own measured ICC
+(`python scripts/03_saturation_check.py`):
+
+| | |
+|---|---|
+| ceiling, `K/ICC` at ICC 0.0149 over 237 conditions | 15,931 |
+| n_eff actually realised at 385 cells per condition | 13,592 (**85.3%** of it) |
+| effect of doubling the depth — another 91,205 cells | **+7.9%** |
+| effect of multiplying the depth by 100 | +17.0%, and no more ever |
+| value of one more perturbation, solved exactly | **7.0x** its own cells spent on depth |
+
+So `plan` reports the n_eff-maximising allocation, the ceiling, and that
+exchange rate in plain units, **at three ICC percentiles rather than one**,
+because ICC is a per-gene quantity with a wide spread. Two honesty rules are
+built in: it refuses to run without an ICC (there is no universal default, so
+pass `--pilot` or a published estimate with its IQR), and it states that the
+allocation is optimal for effective sample size, **not** for the performance
+of any particular model. The ceiling is a bound on what depth can buy, not a
+target. Detail: [`docs/findings.md`](docs/findings.md).
 
 ## Results
 
@@ -177,6 +253,17 @@ the simpler of the two was entered.
 - **Scope of the claim.** A baseline matching or beating a foundation model on
   these tasks, metrics and splits does not mean foundation models are useless
   elsewhere; no foundation model has been run in this repo.
+- **The report's verdicts are this tool's conventions, not a standard.** The
+  thresholds (20 and 100 perturbations, 10 and 50 cells per perturbation, 10%
+  and 30% of the distance to a replicate) are judgement calls. They are
+  printed in every report so they can be argued with.
+- **The planner's model.** Kish's design effect assumes roughly balanced
+  groups and approximately normal, homoscedastic condition effects. Batch,
+  guide efficiency and cell cycle lie outside it, so a realised n_eff will be
+  lower than a planned one. The power statement, when asked for, needs pilot
+  data and an explicit effect-size model, and treats one perturbation's own
+  cells as independent — which is a different question from the clustering
+  between perturbations that the rest of this repo is about.
 
 ## Citations
 
@@ -192,7 +279,19 @@ the simpler of the two was entered.
   scoring code and metric definitions: [cell-eval2](https://github.com/ArcInstitute/cell-eval2).
 - Ahlmann-Eltze C, Huber W, Anders S. Deep-learning-based gene perturbation
   effect prediction does not yet outperform simple linear baselines.
-  *Nature Methods* (2025).
+  *Nature Methods* (2025). Together with the two entries above, this is the
+  evidence that "run the baseline first" is now consensus rather than a claim
+  this repo is making.
+- Open Problems in Single-Cell Analysis, [openproblems.bio](https://openproblems.bio/):
+  a community benchmarking platform, 14 tasks as of 1 December 2026. Cited as
+  evidence that benchmarking *methods* is well served; qualifying a *dataset*
+  before choosing a method is the gap this repo addresses.
+- Kish L. *Survey Sampling*. Wiley (1965). The design effect behind both the
+  effective-sample-size estimate and `baseline-first plan`.
+- Ewels P et al. MultiQC: summarize analysis results for multiple tools and
+  samples in a single report. *Bioinformatics* 32, 3047–3048 (2016). The model
+  for the report's QC section: parse what the pipeline already wrote, and ask
+  for nothing new.
 - Norman TM et al. Exploring genetic interaction manifolds constructed from
   rich single-cell phenotypes. *Science* 365, 786–793 (2019).
 - Replogle JM et al. Mapping information-rich genotype-phenotype landscapes
