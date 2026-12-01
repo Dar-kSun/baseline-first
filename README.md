@@ -94,6 +94,14 @@ stated:
 The thresholds behind the verdicts are printed inside the report, so a reader
 who disagrees with them can see exactly what they are disagreeing with.
 
+Example, committed and reproducible with `baseline-first report --dataset
+norman2019 --folds 3`:
+[`results/report/norman2019.html`](results/report/norman2019.html) (71 KiB,
+one file, no external assets). Norman 2019 comes out **caution** overall: it
+is large enough for held-out evaluation over its 236 perturbations, but it
+records no per-cell QC at all, carries no split to check, and a ridge
+regression already covers 65% of the distance to a repeat of the experiment.
+
 ## Planning the next screen
 
 `baseline-first plan` answers the other half: given a budget, how should it be

@@ -620,7 +620,8 @@ def _cannot_support(adata, n: EffectiveN, pert_key: str, summary: pd.DataFrame |
     if len(perturbed) and int(perturbed.min()) < MIN_CELLS_PER_PERTURBATION_CAUTION:
         thin = int((perturbed < MIN_CELLS_PER_PERTURBATION_CAUTION).sum())
         lines.append(
-            f"A reliable profile for every perturbation: {thin:,} of them have fewer than "
+            f"A reliable profile for every perturbation: {thin:,} of them "
+            f"{'has' if thin == 1 else 'have'} fewer than "
             f"{MIN_CELLS_PER_PERTURBATION_CAUTION} cells (the smallest has "
             f"{int(perturbed.min()):,})."
         )
