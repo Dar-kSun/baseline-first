@@ -1,5 +1,9 @@
 # baseline-first
 
+[![CI](https://github.com/Dar-kSun/baseline-first/actions/workflows/ci.yml/badge.svg)](https://github.com/Dar-kSun/baseline-first/actions/workflows/ci.yml)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%20%E2%80%93%203.13-blue)](https://github.com/Dar-kSun/baseline-first/blob/main/pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/licence-MIT-green)](LICENSE)
+
 > **The first thing you run on a perturbation dataset, before any analysis.**
 
 `baseline-first report data.h5ad` writes a single self-contained HTML page:
@@ -47,6 +51,21 @@ baseline-first card --dataset norman2019   # downloads ~170 MB (CC0), a few minu
 - **`card`** writes the shorter `results/<dataset>/verdict.md` and `verdict.png`.
 - **`check-leakage data.h5ad --split-col split --key perturbation`** exits with
   an error if any perturbation appears in both train and test.
+
+What `report` prints while it writes the page:
+
+```console
+$ baseline-first report --dataset norman2019 --folds 3
+norman2019: 91,205 cells x 5,045 genes; qualifying...
+   PASS  How much is really here
+CAUTION  What the file already records
+CAUTION  Can a supplied split be trusted
+CAUTION  What trivial baselines already score
+CAUTION  The bar a bigger model must clear
+CAUTION  What this dataset cannot support
+CAUTION  overall
+wrote results/report/norman2019.html (71 KiB, no external assets)
+```
 
 ## What a verdict card says
 
@@ -97,7 +116,9 @@ who disagrees with them can see exactly what they are disagreeing with.
 Example, committed and reproducible with `baseline-first report --dataset
 norman2019 --folds 3`:
 [`results/report/norman2019.html`](results/report/norman2019.html) (71 KiB,
-one file, no external assets). Norman 2019 comes out **caution** overall: it
+one file, no external assets). GitHub shows that file as source rather than
+rendering it — download it, or run the command, and open it in a browser; it
+needs no network. Norman 2019 comes out **caution** overall: it
 is large enough for held-out evaluation over its 236 perturbations, but it
 records no per-cell QC at all, carries no split to check, and a ridge
 regression already covers 65% of the distance to a repeat of the experiment.
