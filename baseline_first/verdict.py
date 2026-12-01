@@ -13,6 +13,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 from baseline_first.effective_n import EffectiveN  # noqa: E402
@@ -29,12 +30,19 @@ def the_bar(summary: pd.DataFrame, subset: str = "all") -> pd.DataFrame:
     return best[["metric", "baseline", "scaled", "scaled_ci_low", "scaled_ci_high"]]
 
 
-def _figure(summary: pd.DataFrame, n: EffectiveN, path: Path, title: str) -> None:
+def figure(summary: pd.DataFrame, n: EffectiveN, target, title: str) -> None:
+    """Draw the two-panel card figure to `target`: a path, or any file object."""
     rows = summary[(summary["subset"] == "all") & (summary["metric"] == "mae")]
     fig, (left, right) = plt.subplots(1, 2, figsize=(10, 3.6))
     names = list(rows["baseline"])
     y = rows["scaled"].to_numpy()
-    err = [y - rows["scaled_ci_low"].to_numpy(), rows["scaled_ci_high"].to_numpy() - y]
+    # A percentile bootstrap bound can land on the far side of the point estimate when the
+    # scaling anchors are themselves noisy. Clamp the arm at zero rather than crash: the
+    # drawn interval then still covers the computed one, and the table carries the numbers.
+    err = [
+        np.clip(y - rows["scaled_ci_low"].to_numpy(), 0, None),
+        np.clip(rows["scaled_ci_high"].to_numpy() - y, 0, None),
+    ]
     left.barh(names, y, xerr=err, color="#4C72B0", capsize=3)
     left.axvline(0, color="grey", lw=0.8)
     left.axvline(1, color="grey", lw=0.8, ls="--")
@@ -47,7 +55,7 @@ def _figure(summary: pd.DataFrame, n: EffectiveN, path: Path, title: str) -> Non
     right.set_title("How much data is there?")
     fig.suptitle(title)
     fig.tight_layout()
-    fig.savefig(path, dpi=150)
+    fig.savefig(target, dpi=150, format="png")
     plt.close(fig)
 
 
@@ -61,7 +69,7 @@ def make_card(
 ) -> Path:
     """Write verdict.md and verdict.png into `out_dir`; return the card's path."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    _figure(summary, n, out_dir / "verdict.png", f"baseline-first verdict: {dataset}")
+    figure(summary, n, out_dir / "verdict.png", f"baseline-first verdict: {dataset}")
     rows = summary[summary["subset"] == "all"]
     table = ["| method | MAE | Pearson delta | scaled MAE [95% CI] |", "|---|---|---|---|"]
     for name, f in rows.groupby("baseline", sort=False):
