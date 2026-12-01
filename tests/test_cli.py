@@ -11,6 +11,20 @@ from baseline_first.cli import app
 FIXTURE = Path(__file__).parent / "fixtures" / "norman2019_mini.h5ad"
 runner = CliRunner()
 
+# Typer prints errors inside a Rich panel whose width comes from the terminal, so a
+# refusal's wording wraps differently on CI than it does locally, and an option name
+# can land across a line break. Ask for a wide, uncoloured terminal and flatten what
+# comes back, so these tests check what the CLI says rather than how it was laid out.
+WIDE = {"COLUMNS": "400", "TERM": "dumb", "NO_COLOR": "1"}
+
+
+def refuse(*args) -> tuple[int, str]:
+    """Invoke the CLI and return (exit code, its message as one unwrapped line)."""
+    result = runner.invoke(app, list(args), env=WIDE)
+    text = re.sub(r"\x1b\[[0-9;]*m", "", result.output)
+    text = re.sub(r"[─-╿|]", " ", text)
+    return result.exit_code, re.sub(r"\s+", " ", text).strip()
+
 
 def test_card_on_the_fixture(tmp_path):
     result = runner.invoke(
@@ -87,38 +101,36 @@ def test_report_names_the_columns_when_the_perturbation_key_is_wrong(tmp_path):
 
 
 def test_plan_refuses_without_an_icc_and_without_a_pilot():
-    result = runner.invoke(app, ["plan", "--cells", "100000"])
-    assert result.exit_code != 0
-    assert "no default to fall back on" in result.output
-    assert "--pilot" in result.output
+    code, message = refuse("plan", "--cells", "100000")
+    assert code != 0
+    assert "no default to fall back on" in message
+    assert "--pilot" in message
 
 
 def test_plan_refuses_a_single_icc_without_its_interquartile_range():
-    result = runner.invoke(app, ["plan", "--cells", "100000", "--icc", "0.02"])
-    assert result.exit_code != 0
-    assert "--icc-low" in result.output
+    code, message = refuse("plan", "--cells", "100000", "--icc", "0.02")
+    assert code != 0
+    assert "--icc-low" in message
+    assert "claims a precision" in message
 
 
 def test_plan_refuses_a_budget_too_small_to_be_meaningful():
-    result = runner.invoke(
-        app,
-        [
-            "plan",
-            "--cells",
-            "60",
-            "--icc",
-            "0.02",
-            "--icc-low",
-            "0.01",
-            "--icc-high",
-            "0.05",
-            "--min-cells",
-            "50",
-        ],
+    code, message = refuse(
+        "plan",
+        "--cells",
+        "60",
+        "--icc",
+        "0.02",
+        "--icc-low",
+        "0.01",
+        "--icc-high",
+        "0.05",
+        "--min-cells",
+        "50",
     )
-    assert result.exit_code == 1
-    assert "REFUSED" in result.output
-    assert "fewer than two perturbations" in result.output
+    assert code == 1
+    assert "REFUSED" in message
+    assert "fewer than two perturbations" in message
 
 
 def test_plan_returns_three_icc_percentiles_from_a_pilot(tmp_path):
@@ -171,21 +183,28 @@ def test_plan_converts_money_into_cells():
 
 
 def test_power_needs_a_pilot_because_there_is_no_universal_within_perturbation_spread():
-    result = runner.invoke(
-        app,
-        [
-            "plan",
-            "--cells",
-            "100000",
-            "--icc",
-            "0.02",
-            "--icc-low",
-            "0.01",
-            "--icc-high",
-            "0.05",
-            "--power-effect-size",
-            "1.0",
-        ],
+    code, message = refuse(
+        "plan",
+        "--cells",
+        "100000",
+        "--icc",
+        "0.02",
+        "--icc-low",
+        "0.01",
+        "--icc-high",
+        "0.05",
+        "--power-effect-size",
+        "1.0",
     )
+    assert code != 0
+    assert "needs --pilot" in message
+
+
+def test_a_refusal_reaches_the_user_even_in_a_narrow_terminal(monkeypatch):
+    """The reason is the point of the refusal, so it has to survive the layout."""
+    monkeypatch.setenv("COLUMNS", "40")
+    result = runner.invoke(app, ["plan", "--cells", "100000"], env={"COLUMNS": "40"})
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", result.output)
+    flat = re.sub(r"\s+", " ", plain)
     assert result.exit_code != 0
-    assert "needs --pilot" in result.output
+    assert "intraclass" in flat and "correlation" in flat
