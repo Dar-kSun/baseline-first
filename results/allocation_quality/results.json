@@ -1,0 +1,67 @@
+{
+  "prereg": "docs/PREREG_allocation_vs_quality.md",
+  "rho_icc_used": 0.0148764,
+  "noise_floor_sd": 0.03447858373226894,
+  "anchors": {
+    "global_mean_pearson_delta": 0.5158956289126004,
+    "replicate_pearson_delta": 0.8910647716982776,
+    "n_test_perturbations": 60
+  },
+  "A": {
+    "spearman": 1.0,
+    "spearman_ci": [
+      1.0,
+      1.0
+    ],
+    "gap_A1_A6": 0.4158654836774605,
+    "passes": true
+  },
+  "B": {
+    "B1_minus_B2": 0.03430231767051217,
+    "B1_vs_B2_supports": "n_eff",
+    "B3_minus_B4": 0.11125739638712129,
+    "B3_vs_B4_says": "not raw cells",
+    "supports": "n_eff"
+  },
+  "C": {
+    "optimum_minus_default": 0.11154202160167292,
+    "detectable": true
+  },
+  "claim_allowed_in_readme": true,
+  "scaled_mean": {
+    "A1": 0.5759739702732658,
+    "A2": 0.5399632740661001,
+    "A3": 0.5058631913159817,
+    "A4": 0.4148638039104792,
+    "A5": 0.2936538896955598,
+    "A6": 0.1601084865958053,
+    "B1": 0.5380849871261953,
+    "B2": 0.5037826694556832,
+    "B3": 0.5689070340447391,
+    "B4": 0.4576496376576178,
+    "C_default": 0.2927792463666926,
+    "C_optimum": 0.40432126796836554
+  },
+  "scaled_sd": {
+    "A1": 0.008649029841098575,
+    "A2": 0.022046927179238934,
+    "A3": 0.028634652826847486,
+    "A4": 0.04658603433636818,
+    "A5": 0.04448948563584021,
+    "A6": 0.054747928263705906,
+    "B1": 0.007738070391518344,
+    "B2": 0.02801455475778841,
+    "B3": 0.006929174786018235,
+    "B4": 0.004577836621369301,
+    "C_default": 0.007499664082714696,
+    "C_optimum": 0.036471492316126584
+  },
+  "statements": [
+    "noise floor: pooled seed-to-seed sd = 0.0345 (2*sd = 0.0690), from arms with sampling slack.",
+    "A: Spearman(predicted n_eff, scaled score) = 1.000 [1.000, 1.000]; A1 - A6 = +0.4159. A PASSES.",
+    "A alone cannot establish that n_eff is the governing quantity: at a fixed cell budget n_eff is strictly increasing in K, so A cannot separate n_eff from 'more perturbations is better'. Experiment B is what decides.",
+    "B1 - B2 = +0.0343 (supports n_eff); B3 - B4 = +0.1113 (not raw cells; this pair can only rule the cell-count explanation in or out, because breadth and n_eff both predict B3 > B4). B: n_eff.",
+    "C: optimum - default = +0.1115, predicted n_eff gain +11.5%. Outside the noise floor.",
+    "A performance claim in the README is ALLOWED under the pre-registered rule (needs A to pass and B to support n_eff)."
+  ]
+}
