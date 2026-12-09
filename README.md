@@ -44,10 +44,12 @@ baseline-first card --dataset norman2019   # downloads ~170 MB (CC0), a few minu
   with a pass / caution / stop verdict at the end of every section. It embeds
   its figure as base64 and fetches nothing, so it survives being emailed.
 - **`plan`** sizes the *next* screen: `baseline-first plan --cells 100000
-  --pilot data.h5ad --min-cells 50` returns the allocation that maximises
-  effective sample size, the `K/ICC` ceiling above it, and what one more
-  perturbation is worth in depth — at the 25th, 50th and 75th ICC percentiles
-  of the pilot. It refuses to run without an ICC rather than assume one.
+  --cost-ratio 500 --pilot data.h5ad --min-cells 50` returns the allocation
+  that maximises effective sample size under a real cost model, the `K/ICC`
+  ceiling above it, and a regret table saying which ICC percentile to follow —
+  at the 25th, 50th and 75th percentiles of the pilot. It refuses to run
+  without an ICC, or without a price for a perturbation, rather than assume
+  either.
 - **`card`** writes the shorter `results/<dataset>/verdict.md` and `verdict.png`.
 - **`check-leakage data.h5ad --split-col split --key perturbation`** exits with
   an error if any perturbation appears in both train and test.
@@ -140,14 +142,74 @@ Verified numerically at Norman 2019's own measured ICC
 | effect of multiplying the depth by 100 | +17.0%, and no more ever |
 | value of one more perturbation, solved exactly | **7.0x** its own cells spent on depth |
 
-So `plan` reports the n_eff-maximising allocation, the ceiling, and that
-exchange rate in plain units, **at three ICC percentiles rather than one**,
-because ICC is a per-gene quantity with a wide spread. Two honesty rules are
-built in: it refuses to run without an ICC (there is no universal default, so
-pass `--pilot` or a published estimate with its IQR), and it states that the
-allocation is optimal for effective sample size, **not** for the performance
-of any particular model. The ceiling is a bound on what depth can buy, not a
-target. Detail: [`docs/findings.md`](docs/findings.md).
+### What a perturbation costs decides the answer
+
+That is only half of it, and the half that is cheap to say. The other half is
+that **a budget measured in cells prices a perturbation at zero**, and under
+that assumption adding one is always worth it, so the optimum collapses onto
+whatever depth floor you supplied and never depends on ICC. The real budget is
+a cost, `C = K·(c_pert + m·c_cell)`, and then the optimum is a textbook result:
+
+```
+m* = sqrt( (c_pert/c_cell) · (1 − ICC)/ICC )
+```
+
+Moerbeek, Van Breukelen, Berger & Ausems (2003), Eq. 9, after Raudenbush
+(1997). **This repo does not claim that result**, and budget-constrained design
+for single-cell data is already done — [scPower](https://doi.org/10.1038/s41467-021-26779-7)
+(Schmid et al. 2021) and [Mandric et al. 2020](https://doi.org/10.1038/s41467-020-19365-w),
+the latter already optimising against effective sample size. What is this
+repo's own is the **setting** (CRISPR perturbation screens, which neither
+covers), the **ICC measured from your own pilot** rather than a literature
+prior, and the **tooling**.
+
+![The cost-aware planner: depth saturates, the same budget spent broadly or deeply with the cost-aware optimum marked, and m* against the cost ratio at three ICCs](results/plan/cost_aware.png)
+
+`plan` therefore requires a cost model and refuses without one:
+
+```bash
+baseline-first plan --cells 100000 --cost-ratio 500 --pilot data.h5ad
+baseline-first plan --money 50000 --cost-per-cell 0.55 --cost-per-perturbation 275 ...
+baseline-first plan --cells 100000 --cells-only   # the old model, warned about every time
+```
+
+With the cost term the **recommendation itself moves with ICC** — 340, 182 and
+103 cells per perturbation at Norman's three ICC percentiles, a 3.3x spread in
+the advice. Three recommendations is not an answer, so `plan` prints a regret
+table: following the median realises at worst **91.9%** of the achievable
+n_eff, against 81.4% and 73.6% for the quartiles. The median is the minimax
+choice, which turns a convention into a decision with a number behind it.
+
+**And there is no headline multiple to quote.** Norman's own 385 cells per
+perturbation is exactly optimal if a perturbation costs about 2,240 cells'
+worth, which is a plausible price — so that screen may have been right. Same
+money, a 59 × 385 default against the cost-aware optimum:
+
+| a perturbation costs | cost-aware optimum | n_eff gain |
+|---|---|---|
+| 100 cells | 158 × 81 | **+72.7%** |
+| 500 cells | 76 × 187 | +11.5% |
+| 1,000 cells | 65 × 257 | +2.7% |
+| 2,238 cells | 59 × 385 | **0.0%** |
+
+How much you gain depends on what a perturbation costs you: up to about 70% if
+constructs are cheap, **nothing if they are expensive**. The tool's job is to
+tell you which regime you are in.
+
+Three honesty rules are built in: it refuses to run without an ICC (there is no
+universal default, so pass `--pilot` or a published estimate with its IQR), it
+refuses to run without a cost model for the same reason, and it states that the
+allocation is optimal for effective sample size, **not** for the performance of
+any particular model. The ceiling is a bound on what depth can buy, not a
+target.
+
+**How big a pilot does the ICC need?** At least 30 perturbations for the
+estimate to be within a factor of two, and at least 50 before the bias is small
+— and depth does not substitute for breadth: a 30 × 25 pilot beats a 10 × 200
+one. Sequencing the pilot deeper also biases ICC *downward*, which raises `m*`,
+so a deep pilot recommends a deep screen. Measured by
+`python scripts/17_pilot_icc_convergence.py` over 400 subsampled pilots.
+Detail: [`docs/findings.md`](docs/findings.md).
 
 ## Results
 
