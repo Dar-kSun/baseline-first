@@ -548,27 +548,37 @@ def saturation_figure(
         right.axvline(proposal.cells_per_perturbation, color="black", ls="--", lw=1)
         right.annotate(
             f"your design\n{proposal.cells_per_perturbation:,} cells/pert",
-            (proposal.cells_per_perturbation, 0),
+            xy=(proposal.cells_per_perturbation, 0.22),
+            xycoords=right.get_xaxis_transform(),
             textcoords="offset points",
-            xytext=(6, 12),
+            xytext=(6, 0),
+            va="bottom",
             fontsize=8,
         )
+    # The three vertical markers can land close together, so each is pinned to a
+    # different height in axes coordinates rather than to the curve, which is
+    # what used to make them collide at the bottom of the panel.
     if cost_ratio > 0:
         right.axvline(middle.cells_per_perturbation, color="#4C72B0", ls="-.", lw=1.2)
         right.annotate(
             f"cost-aware optimum\nm* = {middle.cells_per_perturbation:,} cells/pert",
-            (middle.cells_per_perturbation, middle.n_eff),
+            xy=(middle.cells_per_perturbation, 0.97),
+            xycoords=right.get_xaxis_transform(),
             textcoords="offset points",
-            xytext=(8, -16),
+            xytext=(-7, -2),
+            ha="right",
+            va="top",
             fontsize=8,
             color="#4C72B0",
         )
     right.axvline(min_cells_per_perturbation, color="#4C72B0", lw=1, alpha=0.4)
     right.annotate(
         f"your floor\n{min_cells_per_perturbation:,} cells/pert",
-        (min_cells_per_perturbation, 0),
+        xy=(min_cells_per_perturbation, 0.02),
+        xycoords=right.get_xaxis_transform(),
         textcoords="offset points",
-        xytext=(6, 6),
+        xytext=(5, 0),
+        va="bottom",
         fontsize=7.5,
         color="#4C72B0",
     )
