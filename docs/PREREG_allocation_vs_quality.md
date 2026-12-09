@@ -129,7 +129,8 @@ slack.
   `s(A1) - s(A6) > 2*sd`.
 - **B supports n_eff** if `|s(B1) - s(B2)| < 2*sd`; **supports breadth** if
   `s(B1) - s(B2) > 2*sd`; **supports raw cells** if `s(B2) - s(B1) > 2*sd`.
-  B3/B4 is read the same way and must agree for the verdict to stand.
+- **B3/B4 is read differently**, and saying it "is read the same way" was an
+  error in the first version of this file, corrected below.
 - **C** is reported as a magnitude with its interval, and explicitly
   INDETERMINATE when inside `2*sd`.
 - Anything else is **INDETERMINATE**. Underpowered is a likely and acceptable
@@ -140,6 +141,41 @@ A performance claim may appear in the README **only if A passes and B supports
 n_eff**. Otherwise the README gains one line saying the claim was tested and
 not supported, and any existing wording implying allocation improves model
 performance is removed.
+
+## 5a. Correction to the rule, made 2026-12-09 before any B result existed
+
+The first version of §5 said B3/B4 "is read the same way [as B1/B2] and must
+agree for the verdict to stand." That is wrong, and it is wrong in a way that
+would have biased the verdict towards INDETERMINATE.
+
+In the B1/B2 pair the three hypotheses predict three different outcomes, so
+that pair can name a quantity. In the B3/B4 pair **breadth and n_eff both
+predict B3 > B4** (B3 has more perturbations *and* higher predicted n_eff);
+only raw cell count predicts B4 > B3. So B3/B4 cannot distinguish n_eff from
+breadth at all. It can only rule the cell-count explanation in or out — which
+is exactly what §2.5 of the brief asked it to do ("to check the cell-count
+explanation separately"), and the §4 arm table above already describes it that
+way. The rule in §5 simply failed to encode it.
+
+**The corrected rule**, which is what `judge()` implements:
+
+- `B1 vs B2` names the quantity, by the three-way test above.
+- `B3 vs B4` yields "raw cells" if `s(B4) - s(B3) > 2*sd`, otherwise "not raw
+  cells". Nothing else.
+- The verdict is B1/B2's answer, unless the two disagree about raw cells, in
+  which case it is INDETERMINATE.
+
+The correction was written while the run was still printing Experiment A, and
+**no B number had been read** when it was written. To be exact rather than
+flattering: the B1 arm finished at about the same moment, so a B1 figure
+existed on disk before this paragraph was saved, but it had not been looked at
+and the correction does not depend on it. The reasoning above is a statement
+about the arm table in §4, which was fixed before anything ran at all, and it
+would be the same whatever the numbers turned out to be.
+
+The unit tests in `tests/test_allocation_quality.py` pin all four outcomes of
+the corrected rule against synthetic data built to exhibit each one, so the
+rule is checked by something other than the run it judges.
 
 ## 6. Honesty constraints
 
