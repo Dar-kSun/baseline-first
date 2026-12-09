@@ -207,6 +207,32 @@ allocation is optimal for effective sample size, **not** for the performance of
 any particular model. The ceiling is a bound on what depth can buy, not a
 target.
 
+### Does allocating this way buy model accuracy?
+
+Everything above is about statistical power. Whether a dataset allocated for
+effective sample size trains a *better model* is a separate claim, so it was
+tested under a rule
+[committed before any model was fitted](docs/PREREG_allocation_vs_quality.md):
+twelve allocations of Norman's training pool, 10 seeds each, one fixed set of
+60 held-out perturbations, one fixed pair of anchors.
+
+![Scaled accuracy against predicted effective sample size across twelve allocations; a breadth sweep at a fixed cell budget; and the same scores against raw training cells, which do not order them](results/allocation_quality/allocation_quality.png)
+
+The noise floor first, because no difference smaller than it is a difference:
+pooled seed-to-seed sd **0.0345**. Against that, `score ~ log(n_eff)` across
+all twelve arms gives **R² = 0.964**, while **raw cell count gives Spearman
+−0.29** — these arms train on 8,750 to 26,400 cells and the cell count does not
+order them. One arm learning from 8,750 cells beats another with 26,400.
+
+The claim the rule permits, and no more: **on Norman 2019, with two linear
+baselines, under perturbation-held-out splits, predicted effective sample size
+ordered model accuracy and raw cell count did not.** One dataset. No foundation
+model was run. And the one comparison that genuinely separates n_eff from "more
+perturbations is better" returns *"inside the noise floor"* — a failure to
+reject n_eff, not a demonstration of it. [`docs/findings.md`](docs/findings.md)
+says what that leaves open, and records that the pre-registered expectation for
+the third experiment was wrong in the direction that flatters the tool.
+
 **How big a pilot does the ICC need?** At least 30 perturbations for the
 estimate to be within a factor of two, and at least 50 before the bias is small
 — and depth does not substitute for breadth: a 30 × 25 pilot beats a 10 × 200

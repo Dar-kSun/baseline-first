@@ -430,15 +430,27 @@ def bootstrap_spearman(ridge, arms, n_effs, n_boot: int = 2000, seed: int = 0) -
 
 
 def figure(target: Path, per_arm, verdict) -> None:
+    """Three panels: the trend, the breadth sweep, and the quantity that is ruled out.
+
+    No shaded "noise floor" band: the floor is a difference, not a region, and
+    drawing it centred on the grand mean implied an indistinguishability that
+    sits nowhere in particular. It is a labelled error bar and a caption instead.
+    """
     import matplotlib
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    ridge = per_arm[per_arm["model"] == "HVGRidge"]
+    ridge = per_arm[per_arm["model"] == "HVGRidge"].copy()
     floor = verdict["noise_floor_sd"]
-    fig, (left, right) = plt.subplots(1, 2, figsize=(11.5, 4.5))
+    fig, (left, middle, right) = plt.subplots(1, 3, figsize=(15.5, 4.8))
     colours = {"A": "#4C72B0", "B": "#C44E52", "C": "#55A868"}
+
+    # --- left: the trend, with every arm's cell count on its label -----------
+    x = np.log(ridge["predicted_n_eff"])
+    slope, intercept = np.polyfit(x, ridge["scaled_mean"], 1)
+    grid = np.linspace(x.min(), x.max(), 100)
+    left.plot(np.exp(grid), intercept + slope * grid, color="#999999", lw=1, zorder=1)
     for experiment, part in ridge.groupby("experiment"):
         left.errorbar(
             part["predicted_n_eff"],
@@ -448,55 +460,98 @@ def figure(target: Path, per_arm, verdict) -> None:
             color=colours[experiment],
             label=f"Experiment {experiment}",
             capsize=3,
+            zorder=3,
         )
-        for _, row in part.iterrows():
-            left.annotate(
-                row["arm"],
-                (row["predicted_n_eff"], row["scaled_mean"]),
-                textcoords="offset points",
-                xytext=(5, 4),
-                fontsize=7,
-            )
-    middle = ridge["scaled_mean"].mean()
-    left.axhspan(middle - floor, middle + floor, color="black", alpha=0.07)
+    # Arm names only here; the cell counts are the right panel's whole point, and
+    # printing them twice made this panel unreadable where the arms bunch up.
+    for _, row in ridge.iterrows():
+        left.annotate(
+            row["arm"],
+            (row["predicted_n_eff"], row["scaled_mean"]),
+            textcoords="offset points",
+            xytext=(7, -3),
+            fontsize=7.5,
+            color=colours[row["experiment"]],
+        )
+    # One representative error bar for the pooled floor, off to the side.
+    left.errorbar(
+        [ridge["predicted_n_eff"].min()],
+        [ridge["scaled_mean"].max()],
+        yerr=[floor],
+        fmt="none",
+        ecolor="black",
+        capsize=4,
+        lw=1.4,
+    )
     left.annotate(
-        "+-1 seed-to-seed sd (the noise floor)",
-        (ridge["predicted_n_eff"].max(), middle + floor),
+        f"pooled seed-to-seed sd\n{floor:.3f}",
+        (ridge["predicted_n_eff"].min(), ridge["scaled_mean"].max()),
         textcoords="offset points",
-        xytext=(-4, 4),
-        ha="right",
+        xytext=(9, -4),
         fontsize=7.5,
     )
     left.set_xlabel("predicted effective sample size (ICC = 0.0149)")
     left.set_ylabel("scaled Pearson delta\n(GlobalMean 0, Replicate 1)")
-    left.set_title("Accuracy against predicted n_eff")
-    left.legend(fontsize=8)
+    left.set_title(
+        f"Accuracy tracks n_eff\n(R$^2$ = {_r2(x, ridge['scaled_mean']):.3f})", fontsize=11
+    )
+    left.legend(fontsize=8, loc="lower right")
 
+    # --- middle: experiment A on its own ------------------------------------
     a = ridge[ridge["experiment"] == "A"].sort_values("K")
-    right.errorbar(
+    middle.errorbar(
         a["K"], a["scaled_mean"], yerr=a["scaled_sd"], fmt="o-", color=colours["A"], capsize=3
     )
-    right.set_xlabel("perturbations in training (cells held constant at ~16,000)")
-    right.set_ylabel("scaled Pearson delta")
-    right.set_title("Experiment A: breadth at a fixed cell budget")
     for _, row in a.iterrows():
-        right.annotate(
-            row["arm"],
+        middle.annotate(
+            f"{row['arm']}: {int(row['m'])} cells each",
             (row["K"], row["scaled_mean"]),
             textcoords="offset points",
-            xytext=(5, 4),
+            xytext=(6, -3),
             fontsize=7,
         )
+    middle.set_xlabel("perturbations in training (cells held at ~16,000)")
+    middle.set_ylabel("scaled Pearson delta")
+    middle.set_title("A: breadth at a fixed cell budget\n(~16,000 cells every arm)", fontsize=11)
+
+    # --- right: the quantity that is ruled out ------------------------------
+    for experiment, part in ridge.groupby("experiment"):
+        right.errorbar(
+            part["cells"],
+            part["scaled_mean"],
+            yerr=part["scaled_sd"],
+            fmt="o",
+            color=colours[experiment],
+            capsize=3,
+            label=f"Experiment {experiment}",
+        )
+    for _, row in ridge.iterrows():
+        right.annotate(
+            row["arm"],
+            (row["cells"], row["scaled_mean"]),
+            textcoords="offset points",
+            xytext=(6, -2),
+            fontsize=7,
+            color=colours[row["experiment"]],
+        )
+    cells_rho = spearmanr(ridge["cells"], ridge["scaled_mean"])[0]
+    right.set_xlabel("training cells")
+    right.set_ylabel("scaled Pearson delta")
+    right.set_title(f"Raw cells do not order them\n(Spearman {cells_rho:+.2f})", fontsize=11)
+    right.legend(fontsize=8, loc="upper right")
 
     fig.suptitle(
         "Does allocating for effective sample size buy model accuracy? "
-        "(Norman 2019, HVGRidge, 10 seeds)",
+        "(Norman 2019, HVGRidge, 10 seeds, 60 held-out perturbations)",
         fontsize=11,
     )
     fig.text(
         0.5,
         0.005,
-        verdict["statements"][0] + " " + verdict["statements"][-1],
+        verdict["statements"][0]
+        + " "
+        + verdict["statements"][-1]
+        + " Pre-registered rule: docs/PREREG_allocation_vs_quality.md.",
         ha="center",
         fontsize=7.5,
         wrap=True,
@@ -504,6 +559,12 @@ def figure(target: Path, per_arm, verdict) -> None:
     fig.tight_layout(rect=(0, 0.07, 1, 1))
     fig.savefig(target, dpi=150)
     plt.close(fig)
+
+
+def _r2(x, y) -> float:
+    slope, intercept = np.polyfit(x, y, 1)
+    residual = y - (intercept + slope * x)
+    return 1 - residual.var() / np.asarray(y).var()
 
 
 if __name__ == "__main__":

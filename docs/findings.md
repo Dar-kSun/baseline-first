@@ -461,3 +461,82 @@ The practical advice, now with a number behind it: **at least 50 perturbations**
 (where the bias is within a few percent), read the answer as a range, and run
 the pilot at roughly the depth you intend to run the screen. The full table and
 the assumptions are in [`effective-n-method.md`](effective-n-method.md).
+
+## Does allocating for effective sample size buy model accuracy? Yes, on one dataset, for two linear baselines
+
+**Command:** `python scripts/16_allocation_vs_quality.py` →
+`results/allocation_quality/{results.json,per_arm.csv,per_seed.csv,allocation_quality.png}`.
+**Rule fixed in advance:** [`PREREG_allocation_vs_quality.md`](PREREG_allocation_vs_quality.md),
+committed before any model was fitted. The verdict below is computed from that
+file by the script; `--rejudge` re-applies it to the saved scores without
+refitting.
+
+Everything above is about *statistical power*. `effective-n-method.md` says
+plainly that n_eff "is not a learning-theoretic quantity", so whether a dataset
+allocated for n_eff trains a better model is a separate and open question.
+
+Twelve arms, each a `(K perturbations x m cells)` subsample of Norman's
+176-perturbation training pool, 10 seeds each, scored on one fixed set of 60
+held-out perturbations against one fixed pair of anchors. 500 control cells,
+the same cells in every arm, so control cannot explain anything.
+`assert_no_leakage` runs on every arm and every seed.
+
+**The noise floor first, as the rule requires: pooled seed-to-seed
+sd = 0.0345, so 2·sd = 0.069.** Nothing smaller than that is a difference.
+
+### The result
+
+| | |
+|---|---|
+| **A** — six arms, ~16,000 cells each, n_eff spread 2.8x | Spearman(predicted n_eff, score) = **1.000** [1.000, 1.000]; A1 − A6 = **+0.416**, six times the floor. **PASSES** |
+| **B1 vs B2** — n_eff matched to 0.2%, B1 has 1.84x the perturbations, B2 has 2.71x the cells | difference **+0.034**, *inside* the floor. **Supports n_eff** |
+| **B3 vs B4** — breadth and n_eff agree, cell count disagrees | **+0.111**; rules the cell-count explanation **out** |
+| **C** — lab default 59×385 vs cost-aware optimum 76×187, same 52,215 cell-equivalents | **+0.112**, outside the floor |
+
+Across all twelve arms, `score ~ log(n_eff)` gives **R² = 0.964**. Breadth alone
+gives 0.917. **Raw cell count gives Spearman −0.29** — training cells range from
+8,750 to 26,400 across these arms and do not order the scores at all. B1 learns
+from 8,750 cells and beats B4's 26,400 by 0.080.
+
+So under the pre-registered rule, A passes and B supports n_eff, and a
+performance claim is permitted. The claim is: **on Norman 2019, with two linear
+baselines, under perturbation-held-out splits, predicted effective sample size
+ordered model accuracy and raw cell count did not.**
+
+### What this does not say
+
+- **One dataset, two linear baselines.** Norman 2019 is CRISPRa in K562. A
+  second dataset is the obvious follow-up and its absence is a limit, not a
+  footnote. No foundation model was run; none of this says anything about them.
+- **n_eff and breadth are hard to separate, and only one comparison separates
+  them here.** At a fixed cell budget n_eff is strictly increasing in K, so
+  Experiment A cannot distinguish them at all — which is why it is not the
+  evidence. B1 vs B2 is the only pair that can, and its result is "the gap is
+  inside the noise floor", which is a failure to reject n_eff rather than a
+  demonstration of it. Its point estimate (+0.034) leans slightly toward
+  breadth. A properly powered version of that single comparison is the
+  experiment this section most needs.
+- **The bridge is empirical.** n_eff is still not a learning-theoretic
+  quantity. What was shown is that it predicted accuracy here, not that it must.
+
+### The pre-registered expectation for C was wrong, in the flattering direction
+
+§2.6 of the brief said of Experiment C: *"Pre-registered expectation: this is
+probably too small to detect."* It was detectable, at +0.112 against a floor of
+0.069. Being wrong in the direction that favours the tool deserves more
+scepticism than being wrong the other way, so:
+
+The measured gap is **larger than the n_eff trend alone predicts**. A +11.5%
+n_eff gain should move the score by about +0.044 on the fitted curve; the
+measured +0.112 comes from `C_default` sitting 0.041 *below* its n_eff
+prediction and `C_optimum` 0.026 above. Both residuals are within the fit's
+scatter (sd 0.024), so this is not a second finding — but it does mean C's
+**magnitude** should be read as "detectable and in the predicted direction",
+not as a calibrated effect size. Note also that C_optimum and C_default differ
+in breadth (76 vs 59) as well as n_eff, so C is not a clean test of n_eff
+either; it is a test of the *recommendation*, which is what a user actually
+faces.
+
+What C does establish cleanly is the practical point: **at the same cost, the
+cost-aware allocation scored higher while buying 37% fewer cells** (14,212
+against 22,715).
