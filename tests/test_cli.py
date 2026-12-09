@@ -127,6 +127,7 @@ def test_plan_refuses_a_budget_too_small_to_be_meaningful():
         "0.05",
         "--min-cells",
         "50",
+        "--cells-only",
     )
     assert code == 1
     assert "REFUSED" in message
@@ -145,6 +146,8 @@ def test_plan_returns_three_icc_percentiles_from_a_pilot(tmp_path):
             str(FIXTURE),
             "--min-cells",
             "50",
+            "--cost-ratio",
+            "500",
             "--plot",
             str(plot),
             "--export-methods",
@@ -156,6 +159,12 @@ def test_plan_returns_three_icc_percentiles_from_a_pilot(tmp_path):
     assert "K/ICC" in result.output
     assert "not optimal for model performance" in result.output
     assert "methods paragraph" in result.output
+    # The cost model, its citation, and the regret table that resolves the
+    # three recommendations into one.
+    assert "c_pert + m * c_cell" in result.output
+    assert "Moerbeek" in result.output
+    assert "worst case" in result.output
+    assert "minimax" in result.output
     assert plot.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
 
 
@@ -176,10 +185,15 @@ def test_plan_converts_money_into_cells():
             "0.05",
             "--min-cells",
             "100",
+            "--cells-only",
         ],
     )
     assert result.exit_code == 0, result.output
     assert "100,000 cells" in result.output
+    # A cells-only budget must say, every time, that it prices a perturbation
+    # at zero and so answers with the floor by construction.
+    assert "priced at zero" in result.output
+    assert "--cost-ratio for a real optimum" in result.output
 
 
 def test_power_needs_a_pilot_because_there_is_no_universal_within_perturbation_spread():
@@ -193,6 +207,7 @@ def test_power_needs_a_pilot_because_there_is_no_universal_within_perturbation_s
         "0.01",
         "--icc-high",
         "0.05",
+        "--cells-only",
         "--power-effect-size",
         "1.0",
     )
@@ -208,3 +223,98 @@ def test_a_refusal_reaches_the_user_even_in_a_narrow_terminal(monkeypatch):
     flat = re.sub(r"\s+", " ", plain)
     assert result.exit_code != 0
     assert "intraclass" in flat and "correlation" in flat
+
+
+def test_plan_refuses_without_a_cost_model():
+    """§1.2: there is no universal price for a perturbation, so there is no default.
+
+    The old planner priced a perturbation at zero without saying so, and that
+    single unstated assumption decided the whole answer.
+    """
+    code, message = refuse(
+        "plan", "--cells", "100000", "--icc", "0.02", "--icc-low", "0.01", "--icc-high", "0.05"
+    )
+    assert code != 0
+    assert "--cost-ratio" in message
+    assert "--cost-per-perturbation" in message
+    assert "--cells-only" in message
+    assert "no universal value" in message
+
+
+def test_plan_takes_the_cost_ratio_in_three_forms_and_only_one_at_a_time():
+    icc = ["--icc", "0.0148764", "--icc-low", "0.00431", "--icc-high", "0.04463"]
+    ratio = runner.invoke(app, ["plan", "--cells", "100000", "--cost-ratio", "500", *icc])
+    prices = runner.invoke(
+        app,
+        [
+            "plan",
+            "--money",
+            "50000",
+            "--cost-per-cell",
+            "0.55",
+            "--cost-per-perturbation",
+            "275",
+            *icc,
+        ],
+    )
+    assert ratio.exit_code == 0, ratio.output
+    assert prices.exit_code == 0, prices.output
+    # 275 / 0.55 = 500, so both price a perturbation at the same 500 cells.
+    assert "priced at 500 cells" in ratio.output
+    assert "priced at 500 cells (275 / 0.55)" in prices.output
+    code, message = refuse("plan", "--cells", "100000", "--cost-ratio", "500", "--cells-only", *icc)
+    assert code != 0
+    assert "only one of" in message
+
+
+def test_the_cells_only_model_still_reproduces_the_published_allocation():
+    """Backwards compatibility at the CLI: the old answer is still reachable."""
+    result = runner.invoke(
+        app,
+        [
+            "plan",
+            "--cells",
+            "100000",
+            "--cells-only",
+            "--icc",
+            "0.015",
+            "--icc-low",
+            "0.004",
+            "--icc-high",
+            "0.045",
+            "--min-cells",
+            "50",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert "2,000 x 50 cells" in result.output
+    assert "The allocation is the same at all three ICCs" in result.output
+    # No regret table: at cost_ratio 0 every percentile advises the same depth.
+    assert "minimax" not in result.output
+
+
+def test_a_cost_ratio_makes_the_recommendation_itself_move_with_icc():
+    result = runner.invoke(
+        app,
+        [
+            "plan",
+            "--cells",
+            "100000",
+            "--cost-ratio",
+            "500",
+            "--icc",
+            "0.0148764",
+            "--icc-low",
+            "0.00431",
+            "--icc-high",
+            "0.04463",
+            "--min-cells",
+            "50",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert "The recommendation itself moves with ICC" in result.output
+    assert "119 x 340 cells" in result.output  # 25th percentile: shallow ICC, deep wells
+    assert "147 x 180 cells" in result.output  # median
+    assert "165 x 106 cells" in result.output  # 75th percentile: high ICC, many wells
+    assert "Follow **ICC median**" in result.output
