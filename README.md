@@ -142,6 +142,10 @@ Verified numerically at Norman 2019's own measured ICC
 | effect of multiplying the depth by 100 | +17.0%, and no more ever |
 | value of one more perturbation, solved exactly | **7.0x** its own cells spent on depth |
 
+That last row is arithmetic about n_eff, and **it is not advice**, because it
+prices the extra perturbation at zero. What it is worth paying for is the next
+section.
+
 ### What a perturbation costs decides the answer
 
 That is only half of it, and the half that is cheap to say. The other half is

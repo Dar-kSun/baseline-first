@@ -321,6 +321,9 @@ Three consequences, all checked by the script:
 2. **Breadth is not.** Solving `n_eff(K, m+d) = n_eff(K+1, m)` exactly, one
    more perturbation at Norman's depth is worth 11 extra cells in each of the
    237 existing conditions — **7.0x its own cells** spent on depth instead.
+   This is an exchange rate in cells, and **it is not a recommendation**: it
+   prices the extra perturbation itself at zero. Whether breadth is worth
+   buying depends on what a perturbation costs, which is the next section.
 3. **The ceiling is not a target.** `K/ICC` bounds what depth can buy under
    this model. It says nothing about whether that is enough data for any
    particular model, and the model excludes batch, guide efficiency and cell

@@ -143,9 +143,19 @@ def main() -> int:
     parser.add_argument("--seeds", type=int, default=N_SEEDS)
     parser.add_argument("--arms", nargs="*", default=None, help="run only these arms")
     parser.add_argument("--out", type=Path, default=OUT)
+    parser.add_argument(
+        "--rejudge",
+        action="store_true",
+        help="recompute the verdict from an existing per_seed.csv, fitting nothing. "
+        "The per-seed scores are the measurement; the verdict is a rule applied to "
+        "them, so correcting the rule does not require re-running the models.",
+    )
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     started = time.time()
+
+    if args.rejudge:
+        return rejudge(args.out)
 
     adata = load_norman2019()
     labels = adata.obs[KEY].astype(str).to_numpy()
@@ -279,6 +289,29 @@ def main() -> int:
     for line in verdict["statements"]:
         print("  " + line, flush=True)
     print(f"\ntotal {time.time() - started:.0f}s -> {args.out}", flush=True)
+    return 0
+
+
+def rejudge(out: Path) -> int:
+    """Re-apply the pre-registered rule to scores already measured."""
+    frame = pd.read_csv(out / "per_seed.csv")
+    per_arm = pd.read_csv(out / "per_arm.csv")
+    previous = json.loads((out / "results.json").read_text(encoding="utf-8"))
+    anchors = previous["anchors"]
+    verdict = judge(
+        frame,
+        per_arm,
+        np.array([anchors["global_mean_pearson_delta"]]),
+        np.array([anchors["replicate_pearson_delta"]]),
+        np.zeros(anchors["n_test_perturbations"]),
+    )
+    verdict["anchors"] = anchors
+    (out / "results.json").write_text(json.dumps(verdict, indent=2), encoding="utf-8")
+    figure(out / "allocation_quality.png", per_arm, verdict)
+    print("\n" + per_arm.to_string(index=False), flush=True)
+    print("\n=== VERDICT (computed from the pre-registered rule) ===", flush=True)
+    for line in verdict["statements"]:
+        print("  " + line, flush=True)
     return 0
 
 
