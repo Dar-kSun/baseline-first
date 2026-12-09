@@ -331,3 +331,130 @@ about experiment design in general. ICC is a per-gene quantity with a wide
 spread (Norman's IQR is 0.004 to 0.045, which moves the ceiling between 5,311
 and 55,011), which is why `plan` refuses to run without one and reports every
 allocation at three percentiles.
+
+## What a perturbation costs decides the whole answer (and the old answer priced it at zero)
+
+**Command:** `baseline-first plan --cells N --cost-ratio R --icc ... ` →
+checked by `tests/test_plan.py`. Written up in full in the module docstring of
+`baseline_first/plan.py`.
+
+Everything in the section above holds a budget fixed **in cells**. Under that
+constraint, `n_eff = n / (1 + (m-1)·ICC)` falls monotonically in `m`, so the
+n_eff-maximising allocation always sits at whatever depth floor the user
+supplied, and the allocation never depends on ICC. That is not a result about
+experiment design. **It is what you get when a perturbation is priced at
+zero**, which the cells-only budget does implicitly.
+
+The budget is really a cost:
+
+    C = K · (c_pert + m · c_cell)
+
+where `c_pert` is what bringing one perturbation into the screen costs (guide
+synthesis, cloning, library QC, a well) and `c_cell` is what one cell costs.
+With that term, maximising n_eff is exactly minimising the variance of a mean
+under a cost constraint, and the optimum is a textbook result:
+
+    m* = sqrt( (c_pert/c_cell) · (1 − ICC)/ICC )
+
+Moerbeek, Van Breukelen, Berger & Ausems (2003), *Understanding Statistics*
+2(3), 151–175, Equation 9; the line runs back through Raudenbush (1997) to
+Cochran and Kish. **This repo does not claim that result.** Budget-constrained
+design for single-cell data is also already done: scPower (Schmid et al., *Nat.
+Commun.* 12, 6625, 2021) and Mandric et al. (*Nat. Commun.* 11, 5504, 2020) —
+and Mandric optimises against effective sample size, the same objective used
+here. What is this repo's own is the **setting** (CRISPR perturbation screens,
+which neither covers), the **ICC measured from the user's own pilot** rather
+than a literature prior, and the **tooling**.
+
+Three things follow, and the third is the uncomfortable one.
+
+### 1. The recommendation now moves with ICC
+
+At Norman's measured quartiles and a cost ratio of 500 cells per perturbation,
+`m*` is **340, 182 and 103** cells per perturbation at the 25th, 50th and 75th
+ICC percentiles — a **3.3x spread in the actual advice**, where the cells-only
+model gave one number at all three. The test that asserted the allocation does
+not depend on ICC was rewritten, not deleted: it now guards `--cells-only`.
+
+### 2. Three recommendations is not an answer, so `plan` prints the regret
+
+For a 52,215 cell-equivalent budget at cost ratio 500, what each choice
+realises if another ICC turns out to be the truth, as a percentage of what the
+planner would have advised had it known:
+
+| you choose | true 25th | true median | true 75th | worst case |
+|---|---|---|---|---|
+| 25th pct (m = 342) | 100.0% | 92.5% | 81.4% | 81.4% |
+| **median (m = 187)** | 91.9% | **100.0%** | 95.2% | **91.9%** |
+| 75th pct (m = 107) | 73.6% | 94.7% | 100.0% | 73.6% |
+
+**The median is the minimax choice**, at 91.9% worst case against 81.4% and
+73.6%. So "follow the median" stops being a convention and becomes a decision
+with a number behind it.
+
+### 3. Norman's own 385 cells per perturbation is optimal at a plausible price
+
+Inverting `m*`, 385 cells per perturbation is exactly optimal if a perturbation
+costs about **2,240 cells' worth**. That is a plausible price. So the people
+who designed that screen may simply have been in a different cost regime, and
+were not making a mistake.
+
+Which means the gain from re-allocating is **entirely a function of the cost
+ratio**. Same money, a 59 × 385 default against the cost-aware optimum:
+
+| a perturbation costs | cost-aware optimum | n_eff gain |
+|---|---|---|
+| 100 cells | 158 × 81 | **+72.7%** |
+| 500 cells | 76 × 187 | +11.5% |
+| 1,000 cells | 65 × 257 | +2.7% |
+| 2,238 cells | 59 × 385 | **0.0%** |
+
+So there is no headline multiple to quote, and any figure that was quoted from
+the cells-only model was an artefact of pricing perturbations at zero. The
+honest sentence is: **how much you gain depends on what a perturbation costs
+you — up to about 70% if constructs are cheap, nothing if they are expensive.
+The tool's job is to tell you which regime you are in.**
+
+Two notes on reproducing the numbers above. The implementation is a grid
+search, not the closed form, because the closed form stops applying the moment
+a floor or a cap binds and because `K` and `m` are whole numbers; the closed
+form is kept as the test oracle. The two agree to the integer rounding — at a
+100,000 cell-equivalent budget and ratio 500 the closed form gives
+`m* = 182, K* = 146.6, n_eff = 7,227` and the grid gives `K = 147, m = 180,
+n_eff = 7,224`, a 0.04% difference — but the grid's `m` can sit a few cells
+either side of `m*`, because buying a whole extra perturbation is sometimes
+worth more than the last few cells of depth. And the allocation is optimal for
+effective sample size, which is a statistical-power quantity; whether it buys
+model accuracy is tested separately below.
+
+## How big a pilot does the ICC need? At least 30 perturbations, and depth does not substitute
+
+**Command:** `python scripts/17_pilot_icc_convergence.py` →
+`results/pilot_icc/{summary.md,convergence.csv,pilot_icc.png}`.
+
+`plan` refuses to run without an ICC and tells the user to measure one from a
+pilot. That advice was unquantified until now, and it matters, because
+`m* ∝ 1/sqrt(ICC)`: an ICC wrong by a factor of two moves the recommended depth
+by about 1.4x.
+
+400 pilots were drawn from Norman 2019 — 5 library sizes × 4 depths × 20 seeds
+— with the 2,000 most variable genes re-selected inside each pilot, as a real
+pilot would have to. Two separate problems came out.
+
+**Precision needs perturbations, not cells.** The 10th–90th percentile of the
+measured ICC lies inside a factor of two of the full-data 0.0149 only from
+about **30 perturbations** upward. Depth does not substitute: a 30 × 25 pilot
+(750 cells) passes where a 10 × 200 pilot (2,000 cells) fails.
+
+**And the estimate is biased by the pilot's own design.** Few perturbations
+biases ICC down hard — at 10 perturbations it lands at 0.32–0.63x of the truth.
+Independently, sequencing the pilot deeper also biases it down, from 1.08x at
+25 cells each to 0.86x at 200 (at 100 perturbations). That second one is
+self-reinforcing, since a lower ICC raises `m*`: **a deep pilot recommends a
+deep screen, and a shallow pilot recommends a shallow one.** The planner cannot
+detect this from the pilot alone.
+
+The practical advice, now with a number behind it: **at least 50 perturbations**
+(where the bias is within a few percent), read the answer as a range, and run
+the pilot at roughly the depth you intend to run the screen. The full table and
+the assumptions are in [`effective-n-method.md`](effective-n-method.md).

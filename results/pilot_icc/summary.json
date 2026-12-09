@@ -1,0 +1,9 @@
+{
+  "reference_icc": 0.014876352776280976,
+  "n_pilots": 400,
+  "smallest_passing": {
+    "n_perturbations": 30,
+    "cells_per_perturbation": 25,
+    "cells": 750
+  }
+}
